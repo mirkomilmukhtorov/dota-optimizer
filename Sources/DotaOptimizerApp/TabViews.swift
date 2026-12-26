@@ -295,6 +295,8 @@ struct AppsTabView: View {
 
 struct SystemTabView: View {
     @Bindable var coordinator: SessionCoordinator
+    let appVersion: String
+    let onCheckUpdates: () -> Void
     let onRequestRestoreConfig: () -> Void
 
     var body: some View {
@@ -381,12 +383,39 @@ struct SystemTabView: View {
             )
             MinimalDivider()
             settingToggle(
+                "Dormant RAM mode while playing",
+                isOn: Binding(
+                    get: { coordinator.settings.lowMemoryModeWhilePlaying },
+                    set: { coordinator.settings.lowMemoryModeWhilePlaying = $0; coordinator.saveSettings() }
+                )
+            )
+            MinimalDivider()
+            settingToggle(
                 "All \(max(1, coordinator.discoveredAccountCount)) Steam accounts",
                 isOn: Binding(
                     get: { coordinator.settings.applyToAllAccounts },
                     set: { coordinator.settings.applyToAllAccounts = $0; coordinator.saveSettings() }
                 )
             )
+            MinimalDivider()
+            HStack {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("App updates")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(XMUMTokens.ink)
+                    Text("v\(appVersion) · GitHub Releases")
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(XMUMTokens.muted)
+                }
+                Spacer()
+                Button("Check") {
+                    onCheckUpdates()
+                }
+                .buttonStyle(MinimalSecondaryButtonStyle(compact: true))
+                .help("Check GitHub Releases for a newer version (⌘U)")
+            }
+            .padding(.vertical, 8)
             MinimalDivider()
             HStack {
                 Text("Original config")

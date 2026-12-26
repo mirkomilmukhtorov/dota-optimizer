@@ -131,6 +131,7 @@ public struct OptimizerSettings: Codable, Equatable, Sendable {
     public var disableNightShiftInDota: Bool
     public var trimSteamRAMOnLaunch: Bool
     public var quitSteamOnDotaExit: Bool
+    public var lowMemoryModeWhilePlaying: Bool
     public var hideClamshellBanner: Bool
     public var keepRunningBundleIDs: [String]
 
@@ -148,6 +149,7 @@ public struct OptimizerSettings: Codable, Equatable, Sendable {
         disableNightShiftInDota: Bool = true,
         trimSteamRAMOnLaunch: Bool = true,
         quitSteamOnDotaExit: Bool = false,
+        lowMemoryModeWhilePlaying: Bool = true,
         hideClamshellBanner: Bool = false,
         keepRunningBundleIDs: [String] = []
     ) {
@@ -164,6 +166,7 @@ public struct OptimizerSettings: Codable, Equatable, Sendable {
         self.disableNightShiftInDota = disableNightShiftInDota
         self.trimSteamRAMOnLaunch = trimSteamRAMOnLaunch
         self.quitSteamOnDotaExit = quitSteamOnDotaExit
+        self.lowMemoryModeWhilePlaying = lowMemoryModeWhilePlaying
         self.hideClamshellBanner = hideClamshellBanner
         self.keepRunningBundleIDs = keepRunningBundleIDs
     }
@@ -182,6 +185,7 @@ public struct OptimizerSettings: Codable, Equatable, Sendable {
         case disableNightShiftInDota
         case trimSteamRAMOnLaunch
         case quitSteamOnDotaExit
+        case lowMemoryModeWhilePlaying
         case hideClamshellBanner
         case keepRunningBundleIDs
     }
@@ -201,6 +205,7 @@ public struct OptimizerSettings: Codable, Equatable, Sendable {
         self.disableNightShiftInDota = try c.decodeIfPresent(Bool.self, forKey: .disableNightShiftInDota) ?? true
         self.trimSteamRAMOnLaunch = try c.decodeIfPresent(Bool.self, forKey: .trimSteamRAMOnLaunch) ?? true
         self.quitSteamOnDotaExit = try c.decodeIfPresent(Bool.self, forKey: .quitSteamOnDotaExit) ?? false
+        self.lowMemoryModeWhilePlaying = try c.decodeIfPresent(Bool.self, forKey: .lowMemoryModeWhilePlaying) ?? true
         self.hideClamshellBanner = try c.decodeIfPresent(Bool.self, forKey: .hideClamshellBanner) ?? false
         self.keepRunningBundleIDs = try c.decodeIfPresent([String].self, forKey: .keepRunningBundleIDs) ?? []
     }

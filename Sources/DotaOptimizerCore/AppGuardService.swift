@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import Foundation
 
 public struct AppGuardService: Sendable {
@@ -253,6 +254,61 @@ public struct AppGuardService: Sendable {
         return NSWorkspace.shared.open(url)
     }
 
+    /// Zero-spawn Darwin `libproc` process check for the current user (avoids forking `/usr/bin/pgrep`).
+    public static func hasRunningProcess(named exactName: String) -> Bool {
+        let uid = getuid()
+        let byteEstimate = proc_listpids(UInt32(PROC_UID_ONLY), uid, nil, 0)
+        guard byteEstimate > 0 else { return false }
+        let capacity = Int(byteEstimate) / MemoryLayout<pid_t>.size + 64
+        var pids = [pid_t](repeating: 0, count: capacity)
+        let bytesReturned = pids.withUnsafeMutableBufferPointer { buf -> Int32 in
+            proc_listpids(
+                UInt32(PROC_UID_ONLY),
+                uid,
+                buf.baseAddress,
+                Int32(buf.count * MemoryLayout<pid_t>.size)
+            )
+        }
+        guard bytesReturned > 0 else { return false }
+        let count = Int(bytesReturned) / MemoryLayout<pid_t>.size
+
+        var nameBuf = [CChar](repeating: 0, count: 256)
+        var pathBuf = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+
+        for i in 0..<count {
+            let pid = pids[i]
+            guard pid > 0 else { continue }
+
+            let nameLen = nameBuf.withUnsafeMutableBufferPointer { buf -> Int32 in
+                proc_name(pid, buf.baseAddress, UInt32(buf.count))
+            }
+            if nameLen > 0 {
+                let procName = String(
+                    decoding: nameBuf.prefix(Int(nameLen)).map { UInt8(bitPattern: $0) },
+                    as: UTF8.self
+                )
+                if procName.caseInsensitiveCompare(exactName) == .orderedSame {
+                    return true
+                }
+            }
+
+            let pathLen = pathBuf.withUnsafeMutableBufferPointer { buf -> Int32 in
+                proc_pidpath(pid, buf.baseAddress, UInt32(buf.count))
+            }
+            if pathLen > 0 {
+                let path = String(
+                    decoding: pathBuf.prefix(Int(pathLen)).map { UInt8(bitPattern: $0) },
+                    as: UTF8.self
+                )
+                let base = URL(fileURLWithPath: path).lastPathComponent
+                if base.caseInsensitiveCompare(exactName) == .orderedSame {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     public func isDotaRunning() async -> Bool {
         let workspaceHit = await MainActor.run {
             NSWorkspace.shared.runningApplications.contains { app in
@@ -270,21 +326,6 @@ public struct AppGuardService: Sendable {
         }
         if workspaceHit { return true }
 
-        return await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .utility).async {
-                let proc = Process()
-                proc.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
-                proc.arguments = ["-x", "dota2"]
-                proc.standardOutput = Pipe()
-                proc.standardError = Pipe()
-                do {
-                    try proc.run()
-                    proc.waitUntilExit()
-                    continuation.resume(returning: proc.terminationStatus == 0)
-                } catch {
-                    continuation.resume(returning: false)
-                }
-            }
-        }
+        return Self.hasRunningProcess(named: "dota2")
     }
 }

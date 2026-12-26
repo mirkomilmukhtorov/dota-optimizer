@@ -25,6 +25,10 @@ Opening **Dota Optimizer** runs a 2-second cancelable sweep, trims background RA
   - **Protected Apps (Never Quit)**: `Finder`, `Steam`, `Dota 2`, `Spotify`, `Discord`, `Macs Fan Control`, `AlDente`, `Battery` (`battd`), and `Dota Optimizer`. Optionally hides Spotify & Discord windows so Chromium UI animations stop burning GPU while music and voice stay active.
 - **Display, Night Shift & Cooling Automation**:
   - Temporarily switches displays to 1× 1080p + target refresh rate, disables Night Shift, prevents idle sleep, optionally toggles macOS Low Power Mode (with one-time silent `sudoers` setup), and restores everything automatically when Dota 2 exits.
+- **Dormant RAM Mode While Playing**:
+  - Runs with `MallocNanoZone=0` and zero `URLCache`, uses a zero-spawn native Darwin `libproc` watcher instead of spawning `pgrep`, and tears down its own SwiftUI window & Metal backing store while Dota 2 is running (suspending all UI telemetry loops until you reopen it or Dota 2 exits).
+- **In-App GitHub Self-Updater**:
+  - Checks GitHub Releases lazily (every 6 hours or manually via `⌘U` / **System → App updates**), downloads with live progress, atomically replaces the app bundle, and relaunches in one click.
 
 ## Requirements
 
@@ -36,7 +40,7 @@ Opening **Dota Optimizer** runs a 2-second cancelable sweep, trims background RA
 
 ### Option 1: Prebuilt Release (Recommended)
 
-1. Download `Dota-Optimizer-v1.0.0-macos-arm64.zip` from [Releases](https://github.com/mirkomilmukhtorov/dota-optimizer/releases).
+1. Download `Dota-Optimizer-v1.1.0-macos-arm64.zip` from [Releases](https://github.com/mirkomilmukhtorov/dota-optimizer/releases).
 2. Unzip and move **Dota Optimizer.app** to `/Applications`.
 3. Because the release is ad-hoc signed (no paid Apple Developer ID), remove the quarantine flag once:
 
@@ -66,7 +70,8 @@ Run without auto-launching Dota 2 (useful for inspecting settings or debugging):
 - `⌘R` — Optimize & Launch Dota 2
 - `⌘E` — Restore Session
 - `⌘F` — Open Macs Fan Control
-- `⌘W` — Hide window (stays alive while Dota 2 runs so auto-restore triggers on exit)
+- `⌘U` — Check GitHub Releases for updates
+- `⌘W` — Hide window (releases UI RAM while Dota 2 runs so auto-restore triggers on exit)
 - `⌘Q` — Quit Dota Optimizer
 
 ## License

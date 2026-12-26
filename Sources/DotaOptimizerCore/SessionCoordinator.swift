@@ -18,8 +18,12 @@ public final class SessionCoordinator {
     public var toastMessage: String?
 
     public var isMonitorTabVisible: Bool = false
+    public var isWindowVisible: Bool = true
+    public var isDormant: Bool = false
 
     public var onTrayStatusChange: ((String, String) -> Void)?
+    public var onRequestDormantWindowRelease: (() -> Void)?
+    public var onRequestRestoreWindow: (() -> Void)?
 
     private let settingsStore: SettingsStore
     private let configService: BackupAndConfigService
@@ -35,6 +39,7 @@ public final class SessionCoordinator {
     private var monitorTask: Task<Void, Never>?
     private var watcherTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
+    private var dormantDelayTask: Task<Void, Never>?
 
     public init(
         settingsStore: SettingsStore = SettingsStore(),
@@ -75,6 +80,38 @@ public final class SessionCoordinator {
         countdownTask?.cancel()
         monitorTask?.cancel()
         watcherTask?.cancel()
+        dormantDelayTask?.cancel()
+    }
+
+    /// Suspends telemetry polling and frees transient UI collections whenever the window is closed,
+    /// minimized, or released into dormant RAM mode while Dota 2 is running.
+    public func setWindowVisible(_ visible: Bool) {
+        isWindowVisible = visible
+        if visible {
+            isDormant = false
+            dormantDelayTask?.cancel()
+            startTelemetryLoop()
+        } else {
+            monitorTask?.cancel()
+            monitorTask = nil
+            runningApps = []
+            activeDevProcesses = []
+            URLCache.shared.removeAllCachedResponses()
+        }
+    }
+
+    private func scheduleDormantModeIfEnabled() {
+        guard settings.lowMemoryModeWhilePlaying, phase.isSessionActive else { return }
+        dormantDelayTask?.cancel()
+        dormantDelayTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(1200))
+            guard let self, !Task.isCancelled else { return }
+            guard self.settings.lowMemoryModeWhilePlaying,
+                  case .running = self.phase else { return }
+            self.isDormant = true
+            self.setWindowVisible(false)
+            self.onRequestDormantWindowRelease?()
+        }
     }
 
     public func saveSettings() {
@@ -447,12 +484,17 @@ public final class SessionCoordinator {
         refreshRunningApps()
         await refreshTelemetryOnce()
         startDotaExitWatcher(profile: profile, alreadyDetected: alreadyRunning)
+        if alreadyRunning {
+            scheduleDormantModeIfEnabled()
+        }
         emitTrayStatus()
     }
 
     public func restoreSession(manual: Bool) async {
         countdownTask?.cancel()
         watcherTask?.cancel()
+        dormantDelayTask?.cancel()
+        let wasDormant = isDormant || !isWindowVisible
         phase = .restoring(detail: "Restoring macOS power & paused apps…")
         emitTrayStatus()
 
@@ -501,6 +543,9 @@ public final class SessionCoordinator {
             : summaryParts.joined(separator: " · ")
 
         phase = .restored(summary: summary)
+        if wasDormant {
+            onRequestRestoreWindow?()
+        }
         refreshRunningApps()
         await refreshTelemetryOnce()
         showToast(manual ? "Session restored" : "Dota 2 closed · restored")
@@ -549,8 +594,9 @@ public final class SessionCoordinator {
 
     private func startTelemetryLoop() {
         monitorTask?.cancel()
+        guard isWindowVisible else { return }
         monitorTask = Task { [weak self] in
-            while let self, !Task.isCancelled {
+            while let self, !Task.isCancelled, self.isWindowVisible {
                 await self.refreshTelemetryOnce()
                 let interval: Duration = self.isMonitorTabVisible ? .seconds(3) : .seconds(6)
                 try? await Task.sleep(for: interval)
@@ -573,7 +619,8 @@ public final class SessionCoordinator {
             var missingTicks = 0
 
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(3))
+                let pollSeconds = self.isDormant ? 5 : 3
+                try? await Task.sleep(for: .seconds(pollSeconds))
                 if Task.isCancelled { return }
 
                 let running = await self.appGuard.isDotaRunning()
@@ -592,6 +639,7 @@ public final class SessionCoordinator {
                             )
                         }
                         self.emitTrayStatus()
+                        self.scheduleDormantModeIfEnabled()
                     }
                 } else if sawDotaRunning {
                     missingTicks += 1

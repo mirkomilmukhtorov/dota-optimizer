@@ -18,13 +18,25 @@ struct DotaOptimizerAppMain {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var window: NSWindow?
     private let coordinator = SessionCoordinator()
+    private let updater = UpdateManager()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Avoid reserving multi-MB URLCache memory buffers inside a lightweight gaming guard.
+        URLCache.shared = URLCache(memoryCapacity: 0, diskCapacity: 0, diskPath: nil)
+
+        coordinator.onRequestDormantWindowRelease = { [weak self] in
+            self?.releaseWindowForDormantSession()
+        }
+        coordinator.onRequestRestoreWindow = { [weak self] in
+            self?.showMainWindow()
+        }
+
         setupMainMenu()
         setupWindow()
 
         let skipAutoLaunch = CommandLine.arguments.contains("--no-autolaunch")
         coordinator.start(triggerAutoLaunch: !skipAutoLaunch)
+        updater.checkIfStale()
         showMainWindow()
     }
 
@@ -44,16 +56,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if coordinator.phase.isSessionActive {
-            sender.orderOut(nil)
+            coordinator.setWindowVisible(false)
+            releaseWindowForDormantSession()
             return false
         }
         return true
     }
 
+    func windowDidMiniaturize(_ notification: Notification) {
+        coordinator.setWindowVisible(false)
+    }
+
+    func windowDidDeminiaturize(_ notification: Notification) {
+        coordinator.setWindowVisible(true)
+    }
+
     // MARK: - Window Setup (Seamless Obsidian Dark FullSizeContentView)
 
     private func setupWindow() {
-        let contentView = ContentView(coordinator: coordinator)
+        let contentView = ContentView(coordinator: coordinator, updater: updater)
         let hosting = NSHostingController(rootView: contentView)
 
         let styleMask: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
@@ -74,7 +95,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window = win
     }
 
+    /// Tears down the SwiftUI hierarchy & Metal window backing store while Dota 2 plays so
+    /// Dota Optimizer stays alive as an ultra-lightweight exit guard until the match ends.
+    private func releaseWindowForDormantSession() {
+        guard let win = window else { return }
+        win.delegate = nil
+        win.orderOut(nil)
+        win.contentViewController = nil
+        win.close()
+        window = nil
+    }
+
     private func showMainWindow() {
+        if window == nil {
+            setupWindow()
+        }
+        coordinator.setWindowVisible(true)
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -97,6 +133,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let fanItem = NSMenuItem(title: "Open Macs Fan Control", action: #selector(onMenuMacsFan), keyEquivalent: "f")
         fanItem.target = self
         appMenu.addItem(fanItem)
+
+        let updateItem = NSMenuItem(title: "Check for Updates…", action: #selector(onMenuCheckUpdates), keyEquivalent: "u")
+        updateItem.target = self
+        appMenu.addItem(updateItem)
 
         appMenu.addItem(.separator())
 
@@ -124,6 +164,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc private func onMenuMacsFan() {
         coordinator.openMacsFanControl()
+    }
+
+    @objc private func onMenuCheckUpdates() {
+        showMainWindow()
+        updater.checkForUpdates(userInitiated: true)
     }
 
     @objc private func onMenuQuit() {

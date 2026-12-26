@@ -3,11 +3,13 @@ import SwiftUI
 
 struct ContentView: View {
     @Bindable var coordinator: SessionCoordinator
+    @Bindable var updater: UpdateManager
     @State private var activeTab: MainTab = .launch
     @State private var showRestoreConfigConfirm = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let stdAnim = reduceMotion ? XMUMTokens.fade : XMUMTokens.standard
         ZStack {
             XMUMTokens.ground
                 .ignoresSafeArea()
@@ -16,6 +18,17 @@ struct ContentView: View {
                 headerBar
                     .padding(.top, 30)
                     .padding(.bottom, 12)
+
+                if updater.phase.isVisible {
+                    UpdateBannerView(
+                        phase: updater.phase,
+                        onApply: { updater.installAvailableUpdate() },
+                        onRelaunch: { updater.relaunchApp() },
+                        onDismiss: { updater.dismiss() }
+                    )
+                    .padding(.bottom, 10)
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.985, anchor: .top).combined(with: .opacity))
+                }
 
                 if coordinator.snapshot.severity == .hot || coordinator.snapshot.severity == .critical {
                     CompactActiveRibbon(text: "High temperature — check fans or lower FPS", tone: .danger)
@@ -33,6 +46,8 @@ struct ContentView: View {
             }
             .padding(.horizontal, 18)
             .padding(.bottom, 16)
+            .scaleEffect(showRestoreConfigConfirm && !reduceMotion ? 0.982 : 1.0)
+            .animation(stdAnim, value: showRestoreConfigConfirm)
 
             if showRestoreConfigConfirm {
                 confirmRestoreOverlay
@@ -56,8 +71,9 @@ struct ContentView: View {
             }
         }
         .frame(width: 420, height: 500)
-        .animation(reduceMotion ? XMUMTokens.fade : XMUMTokens.standard, value: coordinator.toastMessage)
-        .animation(reduceMotion ? XMUMTokens.fade : XMUMTokens.standard, value: showRestoreConfigConfirm)
+        .animation(stdAnim, value: coordinator.toastMessage)
+        .animation(stdAnim, value: showRestoreConfigConfirm)
+        .animation(stdAnim, value: updater.phase.isVisible)
         .preferredColorScheme(.dark)
     }
 
@@ -98,9 +114,12 @@ struct ContentView: View {
                     case .apps:
                         AppsTabView(coordinator: coordinator)
                     case .system:
-                        SystemTabView(coordinator: coordinator) {
-                            showRestoreConfigConfirm = true
-                        }
+                        SystemTabView(
+                            coordinator: coordinator,
+                            appVersion: updater.currentVersion,
+                            onCheckUpdates: { updater.checkForUpdates(userInitiated: true) },
+                            onRequestRestoreConfig: { showRestoreConfigConfirm = true }
+                        )
                     }
                 }
             }

@@ -614,5 +614,73 @@ func steamLiteSettingsDefaultsAndBatteryProtection() throws {
     let decoded = try JSONDecoder().decode(OptimizerSettings.self, from: Data(legacyJSON.utf8))
     #expect(decoded.trimSteamRAMOnLaunch == true)
     #expect(decoded.quitSteamOnDotaExit == false)
+    #expect(decoded.lowMemoryModeWhilePlaying == true)
     #expect(AppGuardService.protectionStatus(bundleIdentifier: "com.mirko.battery-hud", name: "Battery").isProtected)
+}
+
+@Test("UpdateService compares semantic versions accurately")
+func updateServiceVersionComparison() {
+    #expect(UpdateService.isNewer(latest: "v1.1.0", current: "1.0.0") == true)
+    #expect(UpdateService.isNewer(latest: "1.10.0", current: "1.2.0") == true)
+    #expect(UpdateService.isNewer(latest: "1.0.1", current: "1.0.0") == true)
+    #expect(UpdateService.isNewer(latest: "v1.1.0", current: "1.1.0") == false)
+    #expect(UpdateService.isNewer(latest: "0.9.9", current: "1.0.0") == false)
+}
+
+@Test("UpdateService parses GitHub release JSON and selects arm64 macOS zip asset")
+func updateServiceParsesReleaseAndSelectsArmZip() throws {
+    let payload = """
+    {
+      "tag_name": "v1.2.0",
+      "html_url": "https://github.com/mirkomilmukhtorov/dota-optimizer/releases/tag/v1.2.0",
+      "assets": [
+        {
+          "name": "Dota-Optimizer-v1.2.0-macos-arm64.zip.sha256",
+          "browser_download_url": "https://example.com/app.zip.sha256"
+        },
+        {
+          "name": "Dota-Optimizer-v1.2.0-macos-arm64.zip",
+          "browser_download_url": "https://example.com/Dota-Optimizer-v1.2.0-macos-arm64.zip"
+        }
+      ]
+    }
+    """
+    let outcome = try UpdateService.parseRelease(data: Data(payload.utf8), currentVersion: "1.1.0")
+    #expect(
+        outcome == .updateAvailable(
+            version: "1.2.0",
+            downloadURL: URL(string: "https://example.com/Dota-Optimizer-v1.2.0-macos-arm64.zip")!,
+            releaseURL: URL(string: "https://github.com/mirkomilmukhtorov/dota-optimizer/releases/tag/v1.2.0")!
+        )
+    )
+
+    let sameOutcome = try UpdateService.parseRelease(data: Data(payload.utf8), currentVersion: "1.2.0")
+    #expect(sameOutcome == .upToDate(currentVersion: "1.2.0"))
+}
+
+@Test("AppGuardService zero-spawn libproc check detects current process and rejects nonexistent processes")
+func nativeLibprocProcessDetection() {
+    let currentProc = ProcessInfo.processInfo.processName
+    #expect(AppGuardService.hasRunningProcess(named: currentProc) == true)
+    #expect(AppGuardService.hasRunningProcess(named: "definitely_not_running_dota_opt_xyz") == false)
+}
+
+@MainActor
+@Test("SessionCoordinator dormant visibility transition clears transient UI collections")
+func coordinatorClearsTransientStateWhenHidden() {
+    let coordinator = SessionCoordinator()
+    coordinator.runningApps = [
+        RunningAppInfo(
+            bundleIdentifier: "com.example.demo",
+            name: "Demo",
+            bundleURL: nil,
+            isProtected: false,
+            protectionReason: nil,
+            isHidden: false
+        )
+    ]
+    coordinator.setWindowVisible(false)
+    #expect(coordinator.isWindowVisible == false)
+    #expect(coordinator.runningApps.isEmpty)
+    #expect(coordinator.activeDevProcesses.isEmpty)
 }
