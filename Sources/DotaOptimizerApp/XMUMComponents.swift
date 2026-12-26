@@ -4,7 +4,7 @@ import SwiftUI
 enum MainTab: String, CaseIterable, Identifiable {
     case launch = "Launch"
     case apps = "Apps"
-    case system = "System"
+    case system = "Settings"
 
     var id: String { rawValue }
 }
@@ -481,12 +481,81 @@ struct MinimalSecondaryButtonStyle: ButtonStyle {
     }
 }
 
-// MARK: - Hairline Divider
+// MARK: - Hairline Divider & Settings Selectors
 
 struct MinimalDivider: View {
     var body: some View {
         Rectangle()
             .fill(XMUMTokens.divider)
             .frame(height: 1)
+    }
+}
+
+struct SettingsSectionHeader: View {
+    let title: String
+
+    var body: some View {
+        HStack {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .tracking(0.6)
+                .foregroundStyle(XMUMTokens.subtle)
+            Spacer()
+        }
+        .padding(.top, 12)
+        .padding(.bottom, 4)
+    }
+}
+
+/// Reusable Obsidian segmented pill selector with sliding `matchedGeometryEffect` thumb.
+struct MinimalOptionSelector<Option: Hashable & Identifiable>: View {
+    let options: [Option]
+    let selected: Option
+    let label: (Option) -> String
+    let onSelect: (Option) -> Void
+
+    @Namespace private var thumbNamespace
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let selAnim = reduceMotion ? XMUMTokens.fade : XMUMTokens.standard
+        HStack(spacing: 2) {
+            ForEach(options) { option in
+                let active = option == selected
+                Button {
+                    withAnimation(selAnim) {
+                        onSelect(option)
+                    }
+                } label: {
+                    Text(label(option))
+                        .font(.caption.weight(active ? .semibold : .medium))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
+                        .foregroundStyle(active ? XMUMTokens.ink : XMUMTokens.muted)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 26)
+                        .background {
+                            if active {
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(XMUMTokens.thumb)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                            .strokeBorder(Color.white.opacity(0.11), lineWidth: 1)
+                                    )
+                                    .matchedGeometryEffect(id: "optThumb", in: thumbNamespace)
+                            }
+                        }
+                        .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(2.5)
+        .background(XMUMTokens.platter, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.05), lineWidth: 1)
+        )
     }
 }

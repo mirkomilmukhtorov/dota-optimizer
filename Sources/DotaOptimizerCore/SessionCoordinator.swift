@@ -115,7 +115,14 @@ public final class SessionCoordinator {
     }
 
     public func saveSettings() {
+        settings.enforce1080p16x9 = settings.resolutionPreset != .native
         settingsStore.save(settings)
+    }
+
+    public func resetSettingsToDefaults() {
+        settings = OptimizerSettings()
+        saveSettings()
+        showToast("Settings reset to defaults")
     }
 
     public func selectDefaultProfile(_ profile: ThermalProfile) {
@@ -176,10 +183,11 @@ public final class SessionCoordinator {
         guard !phase.isBusy && !phase.isSessionActive else { return }
         countdownTask?.cancel()
         let profile = settings.defaultProfile
+        let seconds = settings.autoLaunchCountdown.rawValue
 
         countdownTask = Task { [weak self] in
             guard let self else { return }
-            for sec in stride(from: 2, through: 1, by: -1) {
+            for sec in stride(from: seconds, through: 1, by: -1) {
                 self.phase = .countdown(secondsRemaining: sec, profile: profile)
                 self.emitTrayStatus()
                 try? await Task.sleep(for: .seconds(1))
@@ -220,17 +228,19 @@ public final class SessionCoordinator {
                 profile,
                 applyToAllAccounts: settings.applyToAllAccounts,
                 isSteamRunning: steamRunning,
-                enforce1080p16x9: settings.enforce1080p16x9,
-                enableSteamLiteMode: settings.trimSteamRAMOnLaunch
+                enforce1080p16x9: settings.effectiveResolutionPreset != .native,
+                enableSteamLiteMode: settings.trimSteamRAMOnLaunch,
+                settings: settings
             )
             hasBackup = configService.hasAnyBackup()
             refreshStaticMetadata()
 
+            let resPrefix = settings.effectiveResolutionPreset.dimensions.map { "\($0.width)×\($0.height) · " } ?? ""
             steps.append(
                 SessionStepItem(
                     id: "dota-config",
                     title: "Config",
-                    detail: "\(settings.enforce1080p16x9 ? "1920×1080 · " : "")\(profile.fpsMax) FPS · \(profile.fpsMaxUI) UI",
+                    detail: "\(resPrefix)\(profile.fpsMax) FPS · \(settings.uiFPSCap.rawValue) UI",
                     pillText: result.backupCreated ? "Backed up" : "Applied",
                     tone: .success
                 )
@@ -386,10 +396,10 @@ public final class SessionCoordinator {
             }
         }
 
-        // 5b. Switch external HiDPI display to 1× 1080p (at target refresh rate) during Dota (auto-restores on exit)
+        // 5b. Switch external HiDPI display to 1× (at selected refresh rate) during Dota (auto-restores on exit)
         if settings.switchDisplayTo1xDuringDota {
             let dispResult = displayModeService.switchExternalMainDisplayTo1x(
-                targetRefreshRate: profile.targetDisplayRefreshRate
+                targetRefreshRate: profile.resolvedDisplayRefreshRate(using: settings)
             )
             switch dispResult {
             case .switchedTo1x(let w, let h, let hz):
@@ -446,8 +456,10 @@ public final class SessionCoordinator {
             }
         }
 
-        // 6. Keep awake & launch Dota 2 via Steam
-        powerService.beginKeepAwake()
+        // 6. Keep awake (if enabled) & launch Dota 2 via Steam
+        if settings.keepAwakeDuringDota {
+            powerService.beginKeepAwake()
+        }
         phase = .optimizing(detail: "Launching Dota 2…")
 
         if alreadyRunning {

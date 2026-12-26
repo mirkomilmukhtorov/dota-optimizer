@@ -29,7 +29,8 @@ public struct BackupAndConfigService: Sendable {
         applyToAllAccounts: Bool,
         isSteamRunning: Bool,
         enforce1080p16x9: Bool = true,
-        enableSteamLiteMode: Bool = false
+        enableSteamLiteMode: Bool = false,
+        settings: OptimizerSettings? = nil
     ) throws -> ConfigApplyResult {
         let allAccounts = locator.discoverAccounts()
         guard !allAccounts.isEmpty else {
@@ -47,6 +48,12 @@ public struct BackupAndConfigService: Sendable {
         var skippedLaunchOptionsSteamRunning = false
         var conflictingFPSFlag: String?
 
+        let videoPatch = settings.map { profile.videoUpdates(using: $0) }
+            ?? profile.videoUpdates(enforce1080p16x9: enforce1080p16x9)
+        let convarPatch = settings.map { profile.convarUpdates(using: $0) }
+            ?? profile.convarUpdates
+        let shouldApplyLaunchFlags = settings?.applyLaunchFlags ?? true
+
         for account in targets {
             let acctBackupDir = backupRoot.appendingPathComponent(account.id, isDirectory: true)
             try fm.createDirectory(at: acctBackupDir, withIntermediateDirectories: true)
@@ -58,7 +65,7 @@ public struct BackupAndConfigService: Sendable {
                 let raw = try String(contentsOf: account.videoConfigURL, encoding: .utf8)
                 let patched = ValveConfigPatcher.patchVideoConfig(
                     text: raw,
-                    updates: profile.videoUpdates(enforce1080p16x9: enforce1080p16x9)
+                    updates: videoPatch
                 )
                 if patched != raw {
                     try atomicWrite(patched, to: account.videoConfigURL)
@@ -70,13 +77,13 @@ public struct BackupAndConfigService: Sendable {
                     createdAnyBackup = true
                 }
                 let raw = try String(contentsOf: account.machineConvarsURL, encoding: .utf8)
-                let patched = ValveConfigPatcher.patchMachineConvars(text: raw, updates: profile.convarUpdates)
+                let patched = ValveConfigPatcher.patchMachineConvars(text: raw, updates: convarPatch)
                 if patched != raw {
                     try atomicWrite(patched, to: account.machineConvarsURL)
                 }
             }
 
-            if fm.fileExists(atPath: account.localConfigURL.path) {
+            if shouldApplyLaunchFlags && fm.fileExists(atPath: account.localConfigURL.path) {
                 let raw = try String(contentsOf: account.localConfigURL, encoding: .utf8)
                 if isSteamRunning {
                     skippedLaunchOptionsSteamRunning = true

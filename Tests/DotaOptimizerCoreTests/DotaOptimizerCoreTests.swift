@@ -688,3 +688,49 @@ func coordinatorClearsTransientStateWhenHidden() {
     #expect(coordinator.runningApps.isEmpty)
     #expect(coordinator.activeDevProcesses.isEmpty)
 }
+
+@Test("Settings-aware video, convar, and refresh rate selectors customize Dota 2 patches accurately")
+func customSettingsSelectorsCustomizePatches() throws {
+    var settings = OptimizerSettings()
+    settings.resolutionPreset = .p900
+    settings.displayRefreshOverride = .hz120
+    settings.uiFPSCap = .fps30
+    settings.cpuEffectLevel = .high
+    settings.memoryPoolLevel = .low
+    settings.enableFXAA = true
+    settings.hideFrontpageVideos = false
+    settings.disableRagdollsAndBoneflex = false
+    settings.disableJoystickPolling = false
+
+    let videoMap = Dictionary(uniqueKeysWithValues: ThermalProfile.balanced.videoUpdates(using: settings))
+    #expect(videoMap["setting.defaultres"] == "1600")
+    #expect(videoMap["setting.defaultresheight"] == "900")
+    #expect(videoMap["setting.cpu_level"] == "2")
+    #expect(videoMap["setting.mem_level"] == "0")
+    #expect(videoMap["setting.gpu_mem_level"] == "0")
+    #expect(videoMap["setting.r_dota_fxaa"] == "true")
+
+    let convarMap = Dictionary(uniqueKeysWithValues: ThermalProfile.balanced.convarUpdates(using: settings))
+    #expect(convarMap["fps_max"] == "75")
+    #expect(convarMap["fps_max_ui"] == "30")
+    #expect(convarMap["dota_hide_frontpage_video"] == "false")
+    #expect(convarMap["cl_ragdoll_limit"] == "20")
+    #expect(convarMap["cl_joystick_enabled"] == "true")
+
+    #expect(ThermalProfile.balanced.resolvedDisplayRefreshRate(using: settings) == 120.0)
+    settings.displayRefreshOverride = .keep
+    #expect(ThermalProfile.monitor144.resolvedDisplayRefreshRate(using: settings) == nil)
+    settings.displayRefreshOverride = .auto
+    #expect(ThermalProfile.monitor144.resolvedDisplayRefreshRate(using: settings) == 144.0)
+
+    // Native resolution leaves defaultres untouched
+    settings.resolutionPreset = .native
+    let nativeVideoMap = Dictionary(uniqueKeysWithValues: ThermalProfile.monitor.videoUpdates(using: settings))
+    #expect(nativeVideoMap["setting.defaultres"] == nil)
+
+    // Legacy JSON with enforce1080p16x9=false migrates cleanly to .native
+    let legacy = Data(#"{"enforce1080p16x9":false}"#.utf8)
+    let decoded = try JSONDecoder().decode(OptimizerSettings.self, from: legacy)
+    #expect(decoded.resolutionPreset == .native)
+    #expect(decoded.effectiveResolutionPreset == .native)
+}

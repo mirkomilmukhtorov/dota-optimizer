@@ -70,7 +70,7 @@ struct ContentView: View {
                 .transition(.opacity)
             }
         }
-        .frame(width: 420, height: 500)
+        .frame(width: 420, height: 576)
         .animation(stdAnim, value: coordinator.toastMessage)
         .animation(stdAnim, value: showRestoreConfigConfirm)
         .animation(stdAnim, value: updater.phase.isVisible)

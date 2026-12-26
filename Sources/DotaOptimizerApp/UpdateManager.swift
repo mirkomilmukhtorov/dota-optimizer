@@ -13,7 +13,7 @@ final class UpdateManager {
     private var dismissTask: Task<Void, Never>?
 
     var currentVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.1.1"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.2.0"
     }
 
     func checkIfStale() {

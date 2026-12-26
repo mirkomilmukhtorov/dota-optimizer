@@ -27,6 +27,8 @@ Opening **Dota Optimizer** runs a 2-second cancelable sweep, trims background RA
   - Temporarily switches displays to 1× 1080p + target refresh rate, disables Night Shift, prevents idle sleep, optionally toggles macOS Low Power Mode (with one-time silent `sudoers` setup), and restores everything automatically when Dota 2 exits.
 - **Dormant RAM Mode While Playing**:
   - Runs with `MallocNanoZone=0` and zero `URLCache`, uses a zero-spawn native Darwin `libproc` watcher instead of spawning `pgrep`, and tears down its own SwiftUI window & Metal backing store while Dota 2 is running (suspending all UI telemetry loops until you reopen it or Dota 2 exits).
+- **Full In-App Toggles & Selectors**:
+  - Toggle every launch step directly from the **Launch** tab, or tune every parameter under **Settings** with sliding pill selectors for resolution (`Native` / `900p` / `1080p` / `1440p`), display refresh rate (`Auto` / `Keep` / `60` / `100` / `120` / `144 Hz`), menu UI FPS (`24` / `30` / `60`), CPU effects & memory pool (`Low` / `Med` / `High`), launch countdown (`2s` / `3s` / `5s`), plus toggles for FXAA, lobby videos, ragdolls/boneflex, joystick polling, Steam launch flags, Macs Fan Control, keep-awake, dormant RAM mode, and one-click reset.
 - **In-App GitHub Self-Updater**:
   - Checks GitHub Releases lazily (every 6 hours or manually via `⌘U` / **System → App updates**), downloads with live progress, atomically replaces the app bundle, and relaunches in one click.
 
@@ -41,7 +43,7 @@ Opening **Dota Optimizer** runs a 2-second cancelable sweep, trims background RA
 
 ### Option 1: Ready `.dmg` Installer (Recommended)
 
-1. Download `Dota-Optimizer-v1.1.1-macos-universal.dmg` from [Releases](https://github.com/mirkomilmukhtorov/dota-optimizer/releases).
+1. Download `Dota-Optimizer-v1.2.0-macos-universal.dmg` from [Releases](https://github.com/mirkomilmukhtorov/dota-optimizer/releases).
 2. Open the `.dmg` and drag **Dota Optimizer** into **Applications**.
 3. Because the release is ad-hoc signed (no paid Apple Developer ID), clear the quarantine attribute once:
 

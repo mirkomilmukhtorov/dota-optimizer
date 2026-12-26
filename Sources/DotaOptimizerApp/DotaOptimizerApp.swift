@@ -78,7 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let hosting = NSHostingController(rootView: contentView)
 
         let styleMask: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
-        let rect = NSRect(x: 0, y: 0, width: 420, height: 500)
+        let rect = NSRect(x: 0, y: 0, width: 420, height: 576)
         let win = NSWindow(contentRect: rect, styleMask: styleMask, backing: .buffered, defer: false)
 
         win.title = "Dota Optimizer"
