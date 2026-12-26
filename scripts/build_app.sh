@@ -6,13 +6,20 @@ DIST_DIR="$ROOT_DIR/dist"
 APP_NAME="Dota Optimizer"
 APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
 ICONSET_DIR="$DIST_DIR/AppIcon.iconset"
+BUILD_UNIVERSAL="${BUILD_UNIVERSAL:-1}"
 
 cd "$ROOT_DIR"
 
-echo "Building DotaOptimizer (release)..."
-swift build -c release
+if [[ "$BUILD_UNIVERSAL" == "1" ]]; then
+  echo "Building DotaOptimizer (release universal: arm64 + x86_64)..."
+  swift build -c release --arch arm64 --arch x86_64
+  BIN_PATH="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/DotaOptimizer"
+else
+  echo "Building DotaOptimizer (release native)..."
+  swift build -c release
+  BIN_PATH="$(swift build -c release --show-bin-path)/DotaOptimizer"
+fi
 
-BIN_PATH="$(swift build -c release --show-bin-path)/DotaOptimizer"
 if [[ ! -f "$BIN_PATH" ]]; then
   echo "Error: compiled binary not found at $BIN_PATH" >&2
   exit 1
@@ -51,16 +58,16 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<'PLIST'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.1.0</string>
+  <string>1.1.1</string>
   <key>CFBundleVersion</key>
-  <string>2</string>
+  <string>3</string>
   <key>LSEnvironment</key>
   <dict>
     <key>MallocNanoZone</key>
     <string>0</string>
   </dict>
   <key>LSMinimumSystemVersion</key>
-  <string>15.0</string>
+  <string>14.0</string>
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>NSPrincipalClass</key>
@@ -72,4 +79,5 @@ PLIST
 echo "Ad-hoc signing $APP_BUNDLE..."
 codesign --force --deep --sign - "$APP_BUNDLE"
 
+lipo -info "$APP_BUNDLE/Contents/MacOS/DotaOptimizer"
 echo "Built: $APP_BUNDLE"

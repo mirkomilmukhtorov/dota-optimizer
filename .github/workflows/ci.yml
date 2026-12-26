@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Run unit tests
         run: swift test
-      - name: Build release app bundle
-        run: ./scripts/build_app.sh
+      - name: Build universal release app and DMG
+        run: ./scripts/build_dmg.sh
       - name: Verify app signature
         run: codesign --verify --deep --strict "dist/Dota Optimizer.app"

@@ -627,29 +627,33 @@ func updateServiceVersionComparison() {
     #expect(UpdateService.isNewer(latest: "0.9.9", current: "1.0.0") == false)
 }
 
-@Test("UpdateService parses GitHub release JSON and selects arm64 macOS zip asset")
-func updateServiceParsesReleaseAndSelectsArmZip() throws {
+@Test("UpdateService parses GitHub release JSON and prefers universal DMG over zip assets")
+func updateServiceParsesReleaseAndPrefersDmg() throws {
     let payload = """
     {
       "tag_name": "v1.2.0",
       "html_url": "https://github.com/mirkomilmukhtorov/dota-optimizer/releases/tag/v1.2.0",
       "assets": [
         {
-          "name": "Dota-Optimizer-v1.2.0-macos-arm64.zip.sha256",
-          "browser_download_url": "https://example.com/app.zip.sha256"
+          "name": "Dota-Optimizer-v1.2.0-macos-universal.dmg.sha256",
+          "browser_download_url": "https://example.com/app.dmg.sha256"
         },
         {
           "name": "Dota-Optimizer-v1.2.0-macos-arm64.zip",
           "browser_download_url": "https://example.com/Dota-Optimizer-v1.2.0-macos-arm64.zip"
+        },
+        {
+          "name": "Dota-Optimizer-v1.2.0-macos-universal.dmg",
+          "browser_download_url": "https://example.com/Dota-Optimizer-v1.2.0-macos-universal.dmg"
         }
       ]
     }
     """
-    let outcome = try UpdateService.parseRelease(data: Data(payload.utf8), currentVersion: "1.1.0")
+    let outcome = try UpdateService.parseRelease(data: Data(payload.utf8), currentVersion: "1.1.1")
     #expect(
         outcome == .updateAvailable(
             version: "1.2.0",
-            downloadURL: URL(string: "https://example.com/Dota-Optimizer-v1.2.0-macos-arm64.zip")!,
+            downloadURL: URL(string: "https://example.com/Dota-Optimizer-v1.2.0-macos-universal.dmg")!,
             releaseURL: URL(string: "https://github.com/mirkomilmukhtorov/dota-optimizer/releases/tag/v1.2.0")!
         )
     )

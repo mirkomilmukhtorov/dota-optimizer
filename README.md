@@ -3,7 +3,7 @@
 [![CI](https://github.com/mirkomilmukhtorov/dota-optimizer/actions/workflows/ci.yml/badge.svg)](https://github.com/mirkomilmukhtorov/dota-optimizer/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-Lightweight native Swift/SwiftUI macOS launcher, RAM cleaner, and thermal optimizer for **Dota 2 on Apple Silicon**.
+Lightweight native Swift/SwiftUI macOS launcher, RAM cleaner, and thermal optimizer for **Dota 2 on macOS (Apple Silicon & Intel Universal)**.
 
 Opening **Dota Optimizer** runs a 2-second cancelable sweep, trims background RAM & Steam overhead without breaking multi-account login or Friends Chat, applies a 100% VAC-safe Dota 2 thermal profile, monitors macOS thermals live, and automatically restores your Mac when Dota 2 closes.
 
@@ -30,19 +30,20 @@ Opening **Dota Optimizer** runs a 2-second cancelable sweep, trims background RA
 - **In-App GitHub Self-Updater**:
   - Checks GitHub Releases lazily (every 6 hours or manually via `⌘U` / **System → App updates**), downloads with live progress, atomically replaces the app bundle, and relaunches in one click.
 
-## Requirements
+## Requirements & macOS Compatibility
 
-- **macOS 15.0 (Sequoia) or later** on Apple Silicon
+- **macOS 14.0 (Sonoma), macOS 15 (Sequoia), and macOS 26 (Tahoe)**
+- **Universal Binary (`arm64` + `x86_64`)** — runs natively on Apple Silicon (M1/M2/M3/M4+) and Intel Macs
 - **Steam + Dota 2** installed locally
 - Building from source requires **Xcode Command Line Tools** (Swift 6.0+)
 
 ## Install
 
-### Option 1: Prebuilt Release (Recommended)
+### Option 1: Ready `.dmg` Installer (Recommended)
 
-1. Download `Dota-Optimizer-v1.1.0-macos-arm64.zip` from [Releases](https://github.com/mirkomilmukhtorov/dota-optimizer/releases).
-2. Unzip and move **Dota Optimizer.app** to `/Applications`.
-3. Because the release is ad-hoc signed (no paid Apple Developer ID), remove the quarantine flag once:
+1. Download `Dota-Optimizer-v1.1.1-macos-universal.dmg` from [Releases](https://github.com/mirkomilmukhtorov/dota-optimizer/releases).
+2. Open the `.dmg` and drag **Dota Optimizer** into **Applications**.
+3. Because the release is ad-hoc signed (no paid Apple Developer ID), clear the quarantine attribute once:
 
 ```bash
 xattr -dr com.apple.quarantine "/Applications/Dota Optimizer.app"
@@ -54,9 +55,7 @@ xattr -dr com.apple.quarantine "/Applications/Dota Optimizer.app"
 git clone https://github.com/mirkomilmukhtorov/dota-optimizer.git
 cd dota-optimizer
 swift test
-./scripts/build_app.sh
-rm -rf "/Applications/Dota Optimizer.app"
-ditto "dist/Dota Optimizer.app" "/Applications/Dota Optimizer.app"
+./scripts/build_dmg.sh
 ```
 
 Run without auto-launching Dota 2 (useful for inspecting settings or debugging):

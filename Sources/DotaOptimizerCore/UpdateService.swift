@@ -78,7 +78,27 @@ public enum UpdateService {
     public static func selectArchiveAsset(
         from assets: [GitHubReleasePayload.Asset]
     ) -> GitHubReleasePayload.Asset? {
+        let dmgs = assets.filter { $0.name.lowercased().hasSuffix(".dmg") }
+        if let universalDmg = dmgs.first(where: { $0.name.lowercased().contains("universal") }) {
+            return universalDmg
+        }
+        if let armDmg = dmgs.first(where: {
+            let lower = $0.name.lowercased()
+            return lower.contains("arm64") && lower.contains("macos")
+        }) {
+            return armDmg
+        }
+        if let macDmg = dmgs.first(where: { $0.name.lowercased().contains("macos") }) {
+            return macDmg
+        }
+        if let firstDmg = dmgs.first {
+            return firstDmg
+        }
+
         let zips = assets.filter { $0.name.lowercased().hasSuffix(".zip") }
+        if let universalZip = zips.first(where: { $0.name.lowercased().contains("universal") }) {
+            return universalZip
+        }
         if let armMac = zips.first(where: {
             let lower = $0.name.lowercased()
             return lower.contains("arm64") && lower.contains("macos")
@@ -112,8 +132,9 @@ public enum UpdateService {
     ) async throws -> URL {
         let (bytes, response) = try await URLSession.shared.bytes(from: url)
         let expected = max(1, response.expectedContentLength)
+        let ext = url.pathExtension.isEmpty ? "dmg" : url.pathExtension.lowercased()
         let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("dota-optimizer-update-\(UUID().uuidString).zip")
+            .appendingPathComponent("dota-optimizer-update-\(UUID().uuidString).\(ext)")
         FileManager.default.createFile(atPath: tmp.path, contents: nil)
         let handle = try FileHandle(forWritingTo: tmp)
         defer { try? handle.close() }
@@ -140,29 +161,73 @@ public enum UpdateService {
 
     public static func extractAndInstallApp(archiveURL: URL, targetAppURL: URL) throws -> Bool {
         let fm = FileManager.default
-        let extractDir = fm.temporaryDirectory
-            .appendingPathComponent("dota-optimizer-extract-\(UUID().uuidString)", isDirectory: true)
+        let workDir = fm.temporaryDirectory
+            .appendingPathComponent("dota-optimizer-install-\(UUID().uuidString)", isDirectory: true)
         defer {
             try? fm.removeItem(at: archiveURL)
-            try? fm.removeItem(at: extractDir)
+            try? fm.removeItem(at: workDir)
         }
-        try fm.createDirectory(at: extractDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: workDir, withIntermediateDirectories: true)
 
-        let ditto = Process()
-        ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-        ditto.arguments = ["-x", "-k", archiveURL.path, extractDir.path]
-        ditto.standardOutput = Pipe()
-        ditto.standardError = Pipe()
-        try ditto.run()
-        ditto.waitUntilExit()
-        guard ditto.terminationStatus == 0 else { return false }
+        let stagedApp: URL
+        if archiveURL.pathExtension.lowercased() == "dmg" {
+            let mountDir = workDir.appendingPathComponent("mnt", isDirectory: true)
+            try fm.createDirectory(at: mountDir, withIntermediateDirectories: true)
 
-        guard let newApp = locateAppBundle(in: extractDir) else { return false }
+            let attach = Process()
+            attach.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+            attach.arguments = [
+                "attach", archiveURL.path,
+                "-nobrowse", "-readonly", "-noverify",
+                "-mountpoint", mountDir.path,
+            ]
+            attach.standardOutput = Pipe()
+            attach.standardError = Pipe()
+            try attach.run()
+            attach.waitUntilExit()
+            guard attach.terminationStatus == 0 else { return false }
+
+            defer {
+                let detach = Process()
+                detach.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+                detach.arguments = ["detach", mountDir.path, "-force"]
+                detach.standardOutput = Pipe()
+                detach.standardError = Pipe()
+                try? detach.run()
+                detach.waitUntilExit()
+            }
+
+            guard let mountedApp = locateAppBundle(in: mountDir) else { return false }
+            let copyDest = workDir.appendingPathComponent("Dota Optimizer.app", isDirectory: true)
+            let copy = Process()
+            copy.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+            copy.arguments = [mountedApp.path, copyDest.path]
+            copy.standardOutput = Pipe()
+            copy.standardError = Pipe()
+            try copy.run()
+            copy.waitUntilExit()
+            guard copy.terminationStatus == 0, fm.fileExists(atPath: copyDest.path) else { return false }
+            stagedApp = copyDest
+        } else {
+            let extractDir = workDir.appendingPathComponent("zip", isDirectory: true)
+            try fm.createDirectory(at: extractDir, withIntermediateDirectories: true)
+
+            let ditto = Process()
+            ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+            ditto.arguments = ["-x", "-k", archiveURL.path, extractDir.path]
+            ditto.standardOutput = Pipe()
+            ditto.standardError = Pipe()
+            try ditto.run()
+            ditto.waitUntilExit()
+            guard ditto.terminationStatus == 0 else { return false }
+            guard let unzippedApp = locateAppBundle(in: extractDir) else { return false }
+            stagedApp = unzippedApp
+        }
 
         // Best-effort clear quarantine on extracted bundle before replacing.
         let xattr = Process()
         xattr.executableURL = URL(fileURLWithPath: "/usr/bin/xattr")
-        xattr.arguments = ["-dr", "com.apple.quarantine", newApp.path]
+        xattr.arguments = ["-dr", "com.apple.quarantine", stagedApp.path]
         xattr.standardOutput = Pipe()
         xattr.standardError = Pipe()
         try? xattr.run()
@@ -174,9 +239,9 @@ public enum UpdateService {
         }
 
         if fm.fileExists(atPath: targetAppURL.path) {
-            _ = try fm.replaceItemAt(targetAppURL, withItemAt: newApp)
+            _ = try fm.replaceItemAt(targetAppURL, withItemAt: stagedApp)
         } else {
-            try fm.copyItem(at: newApp, to: targetAppURL)
+            try fm.copyItem(at: stagedApp, to: targetAppURL)
         }
         return true
     }
